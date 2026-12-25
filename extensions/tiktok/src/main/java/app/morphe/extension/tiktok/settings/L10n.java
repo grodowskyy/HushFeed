@@ -195,6 +195,13 @@ public final class L10n {
         if (count < 0) return "other";
         String language = locale.getLanguage();
         if ("id".equals(language) || "in".equals(language)) return "other";
+        if ("pl".equals(language)) {
+            if (count == 1) return "one";
+            long last = count % 10;
+            long lastTwo = count % 100;
+            if (last >= 2 && last <= 4 && (lastTwo < 12 || lastTwo > 14)) return "few";
+            return "many";
+        }
         if ("ru".equals(language)) {
             long last = count % 10;
             long lastTwo = count % 100;
@@ -315,10 +322,10 @@ public final class L10n {
      * with a table, each listed in its own name.
      */
     public static final String[] PICK_VALUES = {"tiktok", "en", "ar", "az", "bg", "de", "es", "in", "it",
-            "pt-rbr", "ru", "th", "tr", "vi", "zh-hans"};
+            "pl", "pt-rbr", "ru", "th", "tr", "vi", "zh-hans"};
     public static final String[] PICK_LABELS = {"Match TikTok", "English", "العربية", "Azərbaycan dili",
-            "Български", "Deutsch", "Español", "Bahasa Indonesia", "Italiano", "Português (Brasil)", "Русский",
-            "ไทย", "Türkçe", "Tiếng Việt", "简体中文"};
+            "Български", "Deutsch", "Español", "Bahasa Indonesia", "Italiano", "Polski", "Português (Brasil)",
+            "Русский", "ไทย", "Türkçe", "Tiếng Việt", "简体中文"};
 
     /** Hushfeed language's saved key, shared with {@link Settings#HUSHFEED_LANGUAGE}. */
     public static final String PICK_KEY = "hushfeed_language";

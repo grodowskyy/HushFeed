@@ -1,0 +1,74 @@
+name: Build Hushfeed Polish (.mpp)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+
+permissions:
+  contents: write
+  packages: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      GITHUB_ACTOR: ${{ github.actor }}
+      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Android SDK (API 37)
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "sdk.dir=$SDK_ROOT" > local.properties
+          SDKMANAGER=$(command -v sdkmanager || echo "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager")
+          yes | "$SDKMANAGER" --licenses > /dev/null || true
+          "$SDKMANAGER" "platforms;android-37" || "$SDKMANAGER" "platforms;android-37.0" || true
+          "$SDKMANAGER" "build-tools;36.0.0" || true
+
+      - name: Set up Gradle Wrapper permissions
+        run: chmod +x gradlew
+
+      - name: Run localization tests (informational)
+        continue-on-error: true
+        run: |
+          ./gradlew --no-daemon :extensions:tiktok:testDebugUnitTest \
+            --tests app.morphe.extension.tiktok.settings.SettingsL10nTest \
+            --tests app.morphe.extension.tiktok.settings.L10nQuantityTest \
+            --tests app.morphe.extension.tiktok.settings.preference.HushfeedLanguageTest \
+            --tests app.morphe.extension.tiktok.settings.preference.ReleaseNotesTest
+
+      - name: Build Morphe patch bundle (.mpp)
+        run: ./gradlew --no-daemon :patches:buildAndroid
+
+      - name: Upload .mpp bundle artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: hushfeed-pl-mpp
+          path: |
+            patches/build/release/patches-*.mpp
+            patches/build/release/bundle.sha256
+          if-no-files-found: error
+
+      - name: Publish GitHub Release (direct download)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          VERSION=$(grep '^version =' gradle.properties | cut -d'=' -f2 | tr -d ' ')
+          TAG="v${VERSION}-pl-${GITHUB_RUN_NUMBER}"
+          gh release create "$TAG" \
+            patches/build/release/patches-*.mpp \
+            patches/build/release/bundle.sha256 \
+            --title "Hushfeed ${VERSION} (Polski)" \
+            --notes "Własny build Hushfeed ${VERSION} z językiem polskim. Plik .mpp to paczka patchy dla Morphe Manager 2.12.0+."

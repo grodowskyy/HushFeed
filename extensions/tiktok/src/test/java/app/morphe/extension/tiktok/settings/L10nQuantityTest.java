@@ -33,9 +33,11 @@ public class L10nQuantityTest {
     @Test @Config(sdk = {23, 24, 28})
     public void shippedIntegerRulesSelectEveryExpectedCategory() {
         long[] counts = {0, 1, 2, 5, 11, 21, 22, 101};
-        for (String language : new String[]{"en", "az", "bg", "de", "es", "it", "tr", "pt-BR", "ru", "ar", "id", "in"}) {
+        for (String language : new String[]{"en", "az", "bg", "de", "es", "it", "pl", "tr", "pt-BR", "ru", "ar", "id", "in"}) {
             String[] expected = language.equals("ru")
                     ? new String[]{"many", "one", "few", "many", "many", "one", "few", "one"}
+                    : language.equals("pl")
+                    ? new String[]{"many", "one", "few", "many", "many", "many", "few", "many"}
                     : language.equals("ar")
                     ? new String[]{"zero", "one", "two", "few", "many", "many", "many", "other"}
                     : language.equals("pt-BR")
@@ -176,7 +178,6 @@ public class L10nQuantityTest {
     @Test
     public void aLanguageWithFewAndManySelectsThoseRows() {
         // ICU's rule for Polish: 1 is one, 2 to 4 are few, 5 to 21 are many, 22 to 24 few again.
-        // Polish has no table yet, so this asks the rule itself; a Polish phone reads English.
         Locale polish = new Locale("pl");
         assertEquals("one", L10n.pluralCategory(polish, 1));
         assertEquals("few", L10n.pluralCategory(polish, 3));

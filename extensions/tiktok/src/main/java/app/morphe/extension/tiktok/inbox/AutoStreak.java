@@ -81,6 +81,8 @@ public final class AutoStreak {
      * first screen has settled, and the quick reply drops a message handed over before then.
      */
     static final long LAUNCH_SETTLE_MILLIS = 30_000L;
+    /** Gentle spacing between consecutive chats when Auto streak renew sends to everyone. */
+    private static final long RENEW_ALL_GAP_MILLIS = 1_500L;
     private static final int REQUEST_CODE = 0x5154;
 
     // SENT is read only from the old journal, which used it for a queued dispatch.
@@ -407,9 +409,11 @@ public final class AutoStreak {
             long today = at(now, times, 0);
             return now >= today - EARLY_MILLIS && today >= state.activeSince && !state.sentOn(day, "");
         }
+        boolean all = renewAll();
         for (String handle : handles) {
             long today = at(now, times.forChat(handle), 0);
-            if (now >= today - EARLY_MILLIS && pending(state, day, today, handle)) return true;
+            if (!pending(state, day, today, handle)) continue;
+            if ((all && !eachChatOwnTime()) || now >= today - EARLY_MILLIS) return true;
         }
         return false;
     }
@@ -419,9 +423,15 @@ public final class AutoStreak {
      * is {@code today}: that time is one this setup covers and no dispatch was reserved for it.
      */
     private static boolean pending(State state, String day, long today, String handle) {
-        if (today < state.activeSince || wasDispatched(state, day, handle)) return false;
+        if (wasDispatched(state, day, handle)) return false;
         RecipientState record = state.recipient(handle);
+        if (renewAll()) return record == null || !day.equals(record.dispatchDay);
+        if (today < state.activeSince) return false;
         return record == null || (today >= record.activeSince && !day.equals(record.dispatchDay));
+    }
+
+    private static boolean renewAll() {
+        return Settings.AUTO_STREAK_RENEW_ALL.get();
     }
 
     private static boolean wasDispatched(State state, String day, String handle) {
@@ -431,9 +441,23 @@ public final class AutoStreak {
                 || handle.equalsIgnoreCase(StreakMessenger.handleOf(Settings.AUTO_STREAK_RECIPIENT.get()));
     }
 
-    /** The handle entered now, or empty. */
+    /** The handles targeted now: manual list, or every 1:1 IM contact + manual entries when renew-all is on. */
     private static List<String> recipients() {
-        return StreakMessenger.handlesOf(Settings.AUTO_STREAK_RECIPIENT.get());
+        return recipients(Utils.getContext());
+    }
+
+    private static List<String> recipients(Context context) {
+        List<String> manual = StreakMessenger.handlesOf(Settings.AUTO_STREAK_RECIPIENT.get());
+        if (!renewAll()) return manual;
+        java.util.LinkedHashSet<String> all = new java.util.LinkedHashSet<>(manual);
+        String self = SignedInUser.id();
+        Context ctx = context != null ? context : Utils.getContext();
+        if (ctx != null && self != null && !self.isEmpty()) {
+            for (StreakContacts.Friend friend : StreakContacts.friends(ctx, self)) {
+                if (friend.handle != null && !friend.handle.isEmpty()) all.add(friend.handle);
+            }
+        }
+        return new ArrayList<>(all);
     }
 
     /**
@@ -567,6 +591,22 @@ public final class AutoStreak {
             }
         }
         Utils.runOnBackgroundThread(() -> reconcile(app));
+    }
+
+    /** Called when Auto streak renew is toggled: reconciles and catches up missed contacts today. */
+    public static void renewAllChanged(Context context) {
+        final Context app = context.getApplicationContext();
+        LogBufferManager.registerReportSection(Report.INSTANCE);
+        onSendThread(() -> {
+            try {
+                reconcile(app);
+                if (Settings.AUTO_STREAK.get() && renewAll() && isDue(state(), now(), times())) {
+                    run(app, OPEN_BUDGET_MILLIS, false);
+                }
+            } catch (Exception ex) {
+                Logger.printException(() -> "Auto streak: renew-all toggle check failed", ex);
+            }
+        });
     }
 
     /**
@@ -708,7 +748,7 @@ public final class AutoStreak {
      * switch is on.
      */
     static Result attempt(Context context, long budget, boolean fromAlarm, boolean manual) {
-        List<String> handles = recipients();
+        List<String> handles = recipients(context);
         if (handles.isEmpty()) return Result.NO_RECIPIENT;
         long deadline = SystemClock.elapsedRealtime() + budget;
         boolean count = fromAlarm || manual;
@@ -746,14 +786,23 @@ public final class AutoStreak {
             boolean lookedUp = false;
             Result failure = Result.NONE;
             String today = day(now());
+            boolean all = renewAll();
+            boolean firstDispatched = true;
             for (String handle : handles) {
                 State latest = state();
                 RecipientState record = latest.record(self, handle);
                 if (wasDispatched(latest, today, handle) || today.equals(record.dispatchDay)
-                        || (!manual && at(now(), times().forChat(handle), 0)
+                        || (!manual && !all && at(now(), times().forChat(handle), 0)
                         < Math.max(latest.activeSince, record.activeSince))
                         || notTimeYet(handle, manual)
                         || (fromAlarm && record.triesOn(today) >= TRIES_PER_DAY)) continue;
+                if (all && !firstDispatched) {
+                    if (SystemClock.elapsedRealtime() + StreakMessenger.settleMillis + RENEW_ALL_GAP_MILLIS >= deadline) {
+                        failure = Result.NOT_READY;
+                        break;
+                    }
+                    SystemClock.sleep(RENEW_ALL_GAP_MILLIS);
+                }
                 if (SystemClock.elapsedRealtime() + StreakMessenger.settleMillis >= deadline) {
                     failure = Result.NOT_READY;
                     break; // Unvisited recipients keep their own retry allowance.
@@ -808,6 +857,7 @@ public final class AutoStreak {
                     }
                     recordResult(self, handle, Result.DISPATCHED, false);
                     handed = true;
+                    firstDispatched = false;
                     Logger.printInfo(() -> "Auto streak: TikTok sent it for " + StreakMessenger.labelOf(handle));
                 } catch (StreakMessenger.Refused refused) {
                     // TikTok said it didn't go, so nothing went: the chat is free for the next try.
@@ -889,7 +939,7 @@ public final class AutoStreak {
         if (!self.equals(current) || !self.equals(state.owner)) throw new Cancelled(Result.OTHER_ACCOUNT);
         if (SystemClock.elapsedRealtime() >= deadline) throw new Cancelled(Result.NOT_READY);
         RecipientState record = state.record(handle);
-        if (!today.equals(day(now())) || (!manual && at(now(), times().forChat(handle), 0)
+        if (!today.equals(day(now())) || (!manual && !renewAll() && at(now(), times().forChat(handle), 0)
                 < Math.max(state.activeSince, record.activeSince))) throw new Cancelled(Result.NONE);
         RecipientState previous = state.dispatched(today, conversation);
         if (previous != null) {
@@ -1149,6 +1199,7 @@ public final class AutoStreak {
             long now = now();
             int minute = Settings.AUTO_STREAK_MINUTE.get();
             lines.add("On: " + (on ? "yes" : "no"));
+            if (renewAll()) lines.add("Renew all contacts: yes");
             lines.add("Recipients entered: " + recipients().size());
             String self = SignedInUser.id();
             lines.add("Account: " + (state.owner.isEmpty() ? "not seen yet"
@@ -1246,8 +1297,10 @@ public final class AutoStreak {
     /** The line under the switch: what happened last and what happens next. */
     public static String statusLine(Context context) {
         if (!Settings.AUTO_STREAK.get()) return null;
-        if (recipients().isEmpty()) {
-            return L10n.t(context, "Enter who to message below to start.");
+        if (recipients(context).isEmpty()) {
+            return renewAll()
+                    ? L10n.t(context, "Open your Inbox once so TikTok loads your contacts.")
+                    : L10n.t(context, "Enter who to message below to start.");
         }
         State state = state();
         long now = now();
@@ -1271,7 +1324,7 @@ public final class AutoStreak {
     private static int[] dispatchCounts(State state, String today) {
         Map<String, Boolean> chats = new LinkedHashMap<>();
         Set<String> uncertain = new HashSet<>();
-        for (String handle : recipients()) {
+        for (String handle : recipients(Utils.getContext())) {
             RecipientState record = state.recipient(handle);
             String identity = record == null || record.conversation.isEmpty() ? StreakMessenger.labelOf(handle) : record.conversation;
             boolean reserved = wasDispatched(state, today, handle)

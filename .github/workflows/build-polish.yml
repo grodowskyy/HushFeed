@@ -40,6 +40,34 @@ jobs:
       - name: Set up Gradle Wrapper permissions
         run: chmod +x gradlew
 
+      - name: Sync new localization keys and regenerate tables
+        run: |
+          python3 - <<'PY'
+          import csv, pathlib, re
+          l10n = pathlib.Path("extensions/tiktok/src/main/l10n")
+          pl_lines = (l10n / "pl.tsv").read_text(encoding="utf-8-sig").splitlines()
+          pl_base = {l.split("\t", 1)[0] for l in pl_lines if "\t" in l and not re.search(r"\|(zero|one|two|few|many)\t", l)}
+          for fn in sorted(l10n.iterdir()):
+              if fn.name in ("en.csv", "pl.tsv") or fn.suffix not in (".tsv", ".csv"):
+                  continue
+              if fn.suffix == ".tsv":
+                  lines = fn.read_text(encoding="utf-8-sig").splitlines()
+                  have = {l.split("\t", 1)[0] for l in lines if "\t" in l}
+                  missing = sorted(pl_base - have)
+                  if missing:
+                      lines.extend(f"{k}\t{k}" for k in missing)
+                      fn.write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
+              else:
+                  rows = list(csv.reader(fn.open(encoding="utf-8-sig", newline="")))
+                  have = {r[0] for r in rows[1:] if r}
+                  missing = sorted(pl_base - have)
+                  if missing:
+                      rows.extend([k, k] for k in missing)
+                      with fn.open("w", encoding="utf-8", newline="") as fh:
+                          csv.writer(fh, lineterminator="\n").writerows(rows)
+          PY
+          python3 scripts/gen-l10n.py
+
       - name: Run localization tests (informational)
         continue-on-error: true
         run: |

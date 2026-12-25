@@ -686,6 +686,18 @@ public class Settings extends BaseSettings {
     public static final BooleanSetting MARK_KEPT_UNSENT_MESSAGES =
             new BooleanSetting("mark_kept_unsent_messages", TRUE);
     /**
+     * Caches stories loaded in TikTok's trays and viewer so stories deleted within 24 hours stay
+     * preserved locally. Off by default. See DeletedStories.
+     */
+    public static final BooleanSetting STORE_DELETED_STORIES =
+            new BooleanSetting("store_deleted_stories", FALSE);
+    /** Handles selected for {@link #STORE_DELETED_STORIES}, comma or newline separated. */
+    public static final StringSetting DELETED_STORIES_PEOPLE =
+            new StringSetting("deleted_stories_people", "", false, Setting.parent(STORE_DELETED_STORIES));
+    /** When on, {@link #STORE_DELETED_STORIES} caches stories from every visible author. */
+    public static final BooleanSetting DELETED_STORIES_ALL =
+            new BooleanSetting("deleted_stories_all", FALSE, false, Setting.parent(STORE_DELETED_STORIES));
+    /**
      * Stops TikTok telling people you have read their messages: the request that marks a chat as read is not
      * sent. Off by default. See HideReadReceipts.
      */
@@ -697,6 +709,13 @@ public class Settings extends BaseSettings {
      * AutoStreak.
      */
     public static final BooleanSetting AUTO_STREAK = new BooleanSetting("auto_streak", FALSE);
+    /**
+     * When on with {@link #AUTO_STREAK}, renews streaks for every 1:1 IM contact (plus any
+     * manual entries in {@link #AUTO_STREAK_RECIPIENT}) whenever today's message hasn't been
+     * dispatched yet. Off by default.
+     */
+    public static final BooleanSetting AUTO_STREAK_RENEW_ALL =
+            new BooleanSetting("auto_streak_renew_all", FALSE, false, Setting.parent(AUTO_STREAK));
     /** Handles or profile links, separated by commas or lines. */
     public static final StringSetting AUTO_STREAK_RECIPIENT =
             new StringSetting("auto_streak_recipient", "", false, Setting.parent(AUTO_STREAK));

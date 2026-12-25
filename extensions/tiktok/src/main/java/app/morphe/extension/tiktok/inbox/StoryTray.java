@@ -78,6 +78,9 @@ public final class StoryTray {
      */
     public static List<?> newestFirst(List<?> items, int scene) {
         try {
+            if (sorts(scene) && items != null && !items.isEmpty()) {
+                DeletedStories.observeTray(items, scene);
+            }
             if (!sorts(scene) || items == null || items.size() < 2
                     || !Settings.SHOW_NEWEST_FOLLOWING_STORIES.get()) return items;
             String own = SignedInUser.id();

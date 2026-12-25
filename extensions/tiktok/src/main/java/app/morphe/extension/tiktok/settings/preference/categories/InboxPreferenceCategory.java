@@ -13,6 +13,9 @@ import android.preference.PreferenceScreen;
 import app.morphe.extension.shared.Utils;
 import app.morphe.extension.shared.settings.preference.ImmediateAction;
 import app.morphe.extension.tiktok.inbox.AutoStreak;
+import app.morphe.extension.tiktok.inbox.DeletedStories;
+import app.morphe.extension.tiktok.inbox.DeletedStoriesPicker;
+import app.morphe.extension.tiktok.inbox.DeletedStoriesPreference;
 import app.morphe.extension.tiktok.inbox.InboxKinds;
 import app.morphe.extension.tiktok.inbox.KeepUnsent;
 import app.morphe.extension.tiktok.inbox.NoticeKinds;
@@ -58,6 +61,7 @@ public final class InboxPreferenceCategory extends ConditionalPreferenceCategory
                 || SettingsStatus.storyUploadCardEnabled
                 || SettingsStatus.storyTrayLayoutEnabled
                 || SettingsStatus.followingStoryOrderEnabled
+                || SettingsStatus.advancedDownloadsEnabled
                 || SettingsStatus.storyRingColorEnabled
                 || SettingsStatus.chatDeclutterEnabled
                 || SettingsStatus.expandActivityListEnabled
@@ -566,6 +570,9 @@ public final class InboxPreferenceCategory extends ConditionalPreferenceCategory
         if (SettingsStatus.keepUnsentEnabled) {
             addKeepUnsentRows(context);
         }
+        if (SettingsStatus.followingStoryOrderEnabled || SettingsStatus.advancedDownloadsEnabled) {
+            addDeletedStoriesRows(context);
+        }
         if (SettingsStatus.activityLogEnabled) {
             addPreference(new SectionHeadingPreference(context, "Activity status"));
             addPreference(new TogglePreference(
@@ -616,6 +623,21 @@ public final class InboxPreferenceCategory extends ConditionalPreferenceCategory
             return true;
         });
         addPreference(keep);
+
+        TogglePreference renewAll = new TogglePreference(
+                context,
+                "Auto streak renew",
+                "Automatically sends today's streak message to every message contact whenever no message was sent today.",
+                Settings.AUTO_STREAK_RENEW_ALL
+        );
+        renewAll.setOnPreferenceChangeListener((preference, value) -> {
+            Utils.runOnMainThread(() -> {
+                AutoStreak.renewAllChanged(context);
+                refresh.run();
+            });
+            return true;
+        });
+        addPreference(renewAll);
 
         InputTextPreference who = new InputTextPreference(
                 context,
@@ -771,5 +793,48 @@ public final class InboxPreferenceCategory extends ConditionalPreferenceCategory
                 Settings.MARK_KEPT_UNSENT_MESSAGES
         ));
         addPreference(new ClearKeptMessagesPreference(context, refresh));
+    }
+
+    private void addDeletedStoriesRows(Context context) {
+        addPreference(new SectionHeadingPreference(context, "Deleted stories"));
+        TogglePreference store = new TogglePreference(
+                context,
+                "Store Deleted Stories",
+                "Caches stories loaded in trays or the viewer so stories deleted within 24 hours stay saved on this phone.",
+                Settings.STORE_DELETED_STORIES
+        );
+        Runnable refresh = () -> store.showExtraLine(DeletedStories.statusLine(context));
+        refresh.run();
+        store.setOnPreferenceChangeListener((preference, value) -> {
+            Utils.runOnMainThread(refresh);
+            return true;
+        });
+        addPreference(store);
+
+        TogglePreference storeAll = new TogglePreference(
+                context,
+                "Store stories from everyone",
+                "Cache stories from every author TikTok loads instead of only the people you pick below.",
+                Settings.DELETED_STORIES_ALL
+        );
+        storeAll.setOnPreferenceChangeListener((preference, value) -> {
+            Utils.runOnMainThread(refresh);
+            return true;
+        });
+        addPreference(storeAll);
+
+        InputTextPreference people = new InputTextPreference(
+                context,
+                "People to store stories from",
+                "Usernames separated by commas or new lines. Only their loaded stories are stored while Store stories from everyone is off.",
+                Settings.DELETED_STORIES_PEOPLE
+        ).withFreeTextKeyboard().withNote(value -> DeletedStories.peopleNote(context, value));
+        people.setOnPreferenceChangeListener((preference, value) -> {
+            Utils.runOnMainThread(refresh);
+            return true;
+        });
+        addPreference(people);
+        addPreference(new DeletedStoriesPicker(context, people, refresh));
+        addPreference(new DeletedStoriesPreference(context, refresh));
     }
 }

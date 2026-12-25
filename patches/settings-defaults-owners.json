@@ -576,6 +576,9 @@
     ],
     "Hide inbox items": [
       "HIDE_INBOX_STORIES",
+      "STORE_DELETED_STORIES",
+      "DELETED_STORIES_PEOPLE",
+      "DELETED_STORIES_ALL",
       "HIDE_INBOX_ON_THIS_DAY",
       "HIDE_INBOX_SUGGESTED_LIVES",
       "HIDE_INBOX_SUGGESTED_STORIES",
@@ -775,6 +778,7 @@
     ],
     "Keep a streak going": [
       "AUTO_STREAK",
+      "AUTO_STREAK_RENEW_ALL",
       "AUTO_STREAK_RECIPIENT",
       "AUTO_STREAK_MINUTE",
       "AUTO_STREAK_RANDOM",

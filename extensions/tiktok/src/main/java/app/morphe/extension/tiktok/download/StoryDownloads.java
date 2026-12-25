@@ -58,6 +58,7 @@ public final class StoryDownloads {
         synchronized (STORIES) {
             STORIES.put(component, aweme);
         }
+        app.morphe.extension.tiktok.inbox.DeletedStories.observeStory(aweme);
     }
 
     /** What the play areas bound, a copy: the per-person models whose lists {@link StoryPicker} reads. */
